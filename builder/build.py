@@ -363,8 +363,12 @@ def main():
         added = 0
         for e in entries:
             a = e["attrs"]
-            tid = (a.get("tvg-id") or "").split("@")[0].strip()
+            tid_full = (a.get("tvg-id") or "").strip()
+            tid = tid_full.split("@")[0].strip()
             cid = tid if tid in by_id else None
+            hd_variant = key in ("iptvorg-in", "atlas-tel") and "@HD" in tid_full.upper()
+            if hd_variant:
+                cid = None
             name = clean_name(e["name"]) or clean_name(a.get("tvg-name"))
             if not name or not e.get("url", "").startswith("http"):
                 continue
@@ -379,13 +383,14 @@ def main():
                 cc = {"GB": "UK"}.get(cc, cc)
                 if not cc or cc not in country_names:
                     continue
-                for k in name_keys([name]):
-                    if k in idx.get(cc, {}):
-                        cid = idx[cc][k]
-                        break
+                if not hd_variant:
+                    for k in name_keys([name]):
+                        if k in idx.get(cc, {}):
+                            cid = idx[cc][k]
+                            break
                 if not cid:
                     group = [g.strip().lower() for g in (a.get("group-title") or "").split(";")]
-                    cid = new_channel(f"{slug(name)}.{cc.lower()}", name, cc, [g for g in group if g in cat_ids], a.get("tvg-logo"))
+                    cid = new_channel(f"{slug(name)}.{cc.lower()}", name, cc, [g for g in group if g in cat_ids], a.get("tvg-logo"), "tel" if hd_variant else None)
             st = {"u": e["url"], "o": key}
             q = name_quality(e["name"])
             if q:
