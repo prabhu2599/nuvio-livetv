@@ -390,7 +390,19 @@ def main():
                             break
                 if not cid:
                     group = [g.strip().lower() for g in (a.get("group-title") or "").split(";")]
-                    cid = new_channel(f"{slug(name)}.{cc.lower()}", name, cc, [g for g in group if g in cat_ids], a.get("tvg-logo"), "tel" if hd_variant else None)
+                    hd_la = None
+                    if hd_variant:
+                        bl = langs.get(tid)
+                        if bl:
+                            hd_la = "tel" if "tel" in bl else sorted(bl)[0]
+                        else:
+                            for w, code in LANG_WORDS.items():
+                                if w in name.lower():
+                                    hd_la = code
+                                    break
+                            if not hd_la:
+                                hd_la = "hin"
+                    cid = new_channel(f"{slug(name)}.{cc.lower()}", name, cc, [g for g in group if g in cat_ids], a.get("tvg-logo"), hd_la)
             st = {"u": e["url"], "o": key}
             q = name_quality(e["name"])
             if q:
