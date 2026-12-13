@@ -51,12 +51,16 @@ SOURCES = {
     "validated": "Validated list",
     "online": "Health-checked list",
     "iptv": "iptv-org",
+    "iptvorg-in": "iptv-org India",
+    "atlas-tel": "Open TV Atlas (Telugu)",
 }
-PRIO = {"samsung": 6, "pluto": 6, "roku": 6, "freetv": 5, "validated": 4, "online": 4, "iptv": 1}
+PRIO = {"samsung": 6, "pluto": 6, "roku": 6, "freetv": 5, "validated": 4, "online": 4, "iptv": 1, "iptvorg-in": 2, "atlas-tel": 2}
 M3U_SOURCES = [
     ("validated", "https://raw.githubusercontent.com/AdeelWajid/iptv_validated_list/main/playlist.m3u"),
     ("freetv", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8"),
     ("online", "https://dearbulut.github.io/iptv/playlists/online.m3u"),
+    ("iptvorg-in", "https://iptv-org.github.io/iptv/countries/in.m3u"),
+    ("atlas-tel", "https://iman-py.github.io/open-tv-atlas/playlists/tel/all.m3u"),
 ]
 MJH = "https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/"
 FAST = [
