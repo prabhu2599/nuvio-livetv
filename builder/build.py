@@ -424,23 +424,26 @@ def main():
         source_counts[key] = added
         print(f"  source {key}: {added} streams")
 
-    # 1b) JioTV+ pool via the CNCVerse hosted catalog (1000+ channels, streams packed
-    # base64 in meta ids). Matched onto existing channels by name first; unmatched
-    # Indian-looking names become new IN channels. All links test-played below.
-    jraw = get("https://cncverse.dpdns.org/u/p_0w1h8kl2m1r1eu/catalog/tv/cnc_JioTvPlus_tv.json", timeout=120)
-    jadded = 0
-    if jraw:
-        try:
-            jmetas = json.loads(jraw).get("metas", [])
-        except Exception:
-            jmetas = []
-        intl_skip = ("australia", "america", "africa", "europe", "cnn", "bbc", "al jazeera", "france 24", "sky news", "abc ")
-        for jm in jmetas:
+    # 1b) JioTV+ pool (1000+ channels, streams packed base64 in CNCVerse meta ids).
+    # Live catalog fetch is Cloudflare-blocked from datacenter IPs, so fall back to the
+    # committed snapshot builder/jiotvplus.json (refresh by hand when stale).
+    jentries = []
+    try:
+        jreq = urllib.request.Request(
+            "https://cncverse.dpdns.org/u/p_0w1h8kl2m1r1eu/catalog/tv/cnc_JioTvPlus_tv.json",
+            headers={"User-Agent": "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 Chrome/120 Safari/537.36",
+                     "Accept-Encoding": "gzip"})
+        with urllib.request.urlopen(jreq, timeout=60) as jr:
+            jraw = jr.read()
+            if jr.headers.get("Content-Encoding") == "gzip" or jraw[:2] == b"\x1f\x8b":
+                jraw = gzip.decompress(jraw)
+        for jm in json.loads(jraw).get("metas", []):
             mid = str(jm.get("id") or "")
             if not mid.startswith("cnc:"):
                 continue
             try:
-                jstreams = json.loads(base64.b64decode(mid[4:]))
+                dec = base64.b64decode(mid[4:]).decode("utf-8", "ignore")
+                jstreams = json.loads(dec[dec.index("["):])
             except Exception:
                 continue
             if not isinstance(jstreams, list):
@@ -456,28 +459,39 @@ def main():
                 if not jposter:
                     jposter = e.get("poster") or ""
                 u = e.get("url") or ""
-                if u.startswith("http") and ".m3u8" in u.split("?")[0]:
-                    jurls.append((u, e.get("userAgent") or ""))
-            if not jname or not jurls:
-                continue
-            cid = None
-            for k in name_keys([jname]):
-                for mp in idx.values():
-                    if k in mp:
-                        cid = mp[k]
-                        break
-                if cid:
+                if u.startswith("http") and ".m3u8" in u.split("?")[0] and u not in jurls:
+                    jurls.append(u)
+            if jname and jurls:
+                jentries.append({"n": jname, "p": jposter, "u": jurls[:2]})
+    except Exception as e:
+        print(f"  ! jiotvplus live fetch failed ({e}); using snapshot")
+    if not jentries:
+        try:
+            snap = os.path.join(os.path.dirname(os.path.abspath(__file__)), "jiotvplus.json")
+            jentries = json.load(open(snap, encoding="utf-8"))
+        except Exception:
+            jentries = []
+    jadded = 0
+    intl_skip = ("australia", "america", "africa", "europe", "cnn", "bbc", "al jazeera", "france 24", "sky news", "abc ")
+    for je in jentries:
+        jname = clean_name(je.get("n") or "")
+        if not jname:
+            continue
+        cid = None
+        for k in name_keys([jname]):
+            for mp in idx.values():
+                if k in mp:
+                    cid = mp[k]
                     break
-            if not cid:
-                if any(w in jname.lower() for w in intl_skip):
-                    continue
-                cid = new_channel(f"{slug(jname)}.in", jname, "IN", [], jposter or None, None)
-            for u, ua in jurls[:2]:
-                st = {"u": u, "o": "jiotvplus"}
-                if ua:
-                    st["a"] = ua
-                add_stream(cid, st)
-                jadded += 1
+            if cid:
+                break
+        if not cid:
+            if any(w in jname.lower() for w in intl_skip):
+                continue
+            cid = new_channel(f"{slug(jname)}.in", jname, "IN", [], je.get("p") or None, None)
+        for u in je.get("u") or []:
+            add_stream(cid, {"u": u, "o": "jiotvplus"})
+            jadded += 1
     source_counts["jiotvplus"] = jadded
     print(f"  source jiotvplus: {jadded} streams")
 
