@@ -20,6 +20,7 @@ Output (written to ./out, published to the `data` branch):
   sources.json                   the stream sources and their counts
   report.json                    per-country match statistics
 """
+import base64
 import concurrent.futures as cf
 import gzip
 import io
@@ -53,14 +54,21 @@ SOURCES = {
     "iptv": "iptv-org",
     "iptvorg-in": "iptv-org India",
     "atlas-tel": "Open TV Atlas (Telugu)",
+    "atlas-hin": "Open TV Atlas (Hindi)",
+    "iptvorg-tel": "iptv-org Telugu",
+    "iptvorg-hin": "iptv-org Hindi",
+    "jiotvplus": "JioTV+ (via CNCVerse)",
 }
-PRIO = {"samsung": 6, "pluto": 6, "roku": 6, "freetv": 5, "validated": 4, "online": 4, "iptv": 1, "iptvorg-in": 2, "atlas-tel": 2}
+PRIO = {"samsung": 6, "pluto": 6, "roku": 6, "freetv": 5, "validated": 4, "online": 4, "iptv": 1, "iptvorg-in": 2, "atlas-tel": 2, "atlas-hin": 2, "iptvorg-tel": 2, "iptvorg-hin": 2, "jiotvplus": 3}
 M3U_SOURCES = [
     ("validated", "https://raw.githubusercontent.com/AdeelWajid/iptv_validated_list/main/playlist.m3u"),
     ("freetv", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8"),
     ("online", "https://dearbulut.github.io/iptv/playlists/online.m3u"),
     ("iptvorg-in", "https://iptv-org.github.io/iptv/countries/in.m3u"),
     ("atlas-tel", "https://iman-py.github.io/open-tv-atlas/playlists/tel/all.m3u"),
+    ("atlas-hin", "https://iman-py.github.io/open-tv-atlas/playlists/hin/all.m3u"),
+    ("iptvorg-tel", "https://iptv-org.github.io/iptv/languages/tel.m3u"),
+    ("iptvorg-hin", "https://iptv-org.github.io/iptv/languages/hin.m3u"),
 ]
 MJH = "https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/"
 FAST = [
@@ -366,7 +374,7 @@ def main():
             tid_full = (a.get("tvg-id") or "").strip()
             tid = tid_full.split("@")[0].strip()
             cid = tid if tid in by_id else None
-            hd_variant = key in ("iptvorg-in", "atlas-tel") and "@HD" in tid_full.upper()
+            hd_variant = key in ("iptvorg-in", "atlas-tel", "atlas-hin", "iptvorg-tel", "iptvorg-hin") and "@HD" in tid_full.upper()
             if hd_variant:
                 cid = None
             name = clean_name(e["name"]) or clean_name(a.get("tvg-name"))
@@ -415,6 +423,63 @@ def main():
             added += 1
         source_counts[key] = added
         print(f"  source {key}: {added} streams")
+
+    # 1b) JioTV+ pool via the CNCVerse hosted catalog (1000+ channels, streams packed
+    # base64 in meta ids). Matched onto existing channels by name first; unmatched
+    # Indian-looking names become new IN channels. All links test-played below.
+    jraw = get("https://cncverse.dpdns.org/u/p_0w1h8kl2m1r1eu/catalog/tv/cnc_JioTvPlus_tv.json", timeout=120)
+    jadded = 0
+    if jraw:
+        try:
+            jmetas = json.loads(jraw).get("metas", [])
+        except Exception:
+            jmetas = []
+        intl_skip = ("australia", "america", "africa", "europe", "cnn", "bbc", "al jazeera", "france 24", "sky news", "abc ")
+        for jm in jmetas:
+            mid = str(jm.get("id") or "")
+            if not mid.startswith("cnc:"):
+                continue
+            try:
+                jstreams = json.loads(base64.b64decode(mid[4:]))
+            except Exception:
+                continue
+            if not isinstance(jstreams, list):
+                continue
+            jname = clean_name(jm.get("name") or "")
+            jposter = jm.get("poster") or ""
+            jurls = []
+            for e in jstreams:
+                if not isinstance(e, dict):
+                    continue
+                if not jname:
+                    jname = clean_name(e.get("title") or "")
+                if not jposter:
+                    jposter = e.get("poster") or ""
+                u = e.get("url") or ""
+                if u.startswith("http") and ".m3u8" in u.split("?")[0]:
+                    jurls.append((u, e.get("userAgent") or ""))
+            if not jname or not jurls:
+                continue
+            cid = None
+            for k in name_keys([jname]):
+                for mp in idx.values():
+                    if k in mp:
+                        cid = mp[k]
+                        break
+                if cid:
+                    break
+            if not cid:
+                if any(w in jname.lower() for w in intl_skip):
+                    continue
+                cid = new_channel(f"{slug(jname)}.in", jname, "IN", [], jposter or None, None)
+            for u, ua in jurls[:2]:
+                st = {"u": u, "o": "jiotvplus"}
+                if ua:
+                    st["a"] = ua
+                add_stream(cid, st)
+                jadded += 1
+    source_counts["jiotvplus"] = jadded
+    print(f"  source jiotvplus: {jadded} streams")
 
     # 2) free streaming services, with their own exact guides
     fast_guide = {}   # channel id -> (folder, region, service channel id)
