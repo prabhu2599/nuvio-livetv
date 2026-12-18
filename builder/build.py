@@ -473,6 +473,19 @@ def main():
             jentries = []
     jadded = 0
     intl_skip = ("australia", "america", "africa", "europe", "cnn", "bbc", "al jazeera", "france 24", "sky news", "abc ")
+
+    def guess_la(nm):
+        low = nm.lower()
+        for w, code in LANG_WORDS.items():
+            if w in low:
+                return code
+        if any(t in low for t in ("etv", "star maa", "gemini", "sakshi", "saptagiri", "yadagiri", "bhakthi",
+                                   "aastha telugu", "studio one", "studio yuva", "cvr", "siti", "tv9", "abn",
+                                   "10 tv", "6tv", "99tv", "brk", "divyavani", "hindu dharmam", "chhaya",
+                                   "calvary", "anjali", "big tv", "kushi", "shubhavartha", "subhavaartha",
+                                   "teluguone", "hmtv", "tv5", "mahaa", "9plus", "v6 news", "nela")):
+            return "tel"
+        return "hin"
     for je in jentries:
         jname = clean_name(je.get("n") or "")
         if not jname:
@@ -488,7 +501,8 @@ def main():
         if not cid:
             if any(w in jname.lower() for w in intl_skip):
                 continue
-            cid = new_channel(f"{slug(jname)}.in", jname, "IN", [], je.get("p") or None, None)
+            cid = new_channel(f"{slug(jname)}.in", jname, "IN", [], je.get("p") or None, guess_la(jname))
+        langs.setdefault(cid, set()).add(guess_la(jname))
         for u in je.get("u") or []:
             add_stream(cid, {"u": u, "o": "jiotvplus"})
             jadded += 1
